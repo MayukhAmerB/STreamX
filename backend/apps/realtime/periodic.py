@@ -87,7 +87,7 @@ def persist_obs_stream_health():
         RealtimeSession.objects.filter(
             session_type=RealtimeSession.TYPE_BROADCASTING,
             stream_service=RealtimeSession.STREAM_SERVICE_OBS,
-            status__in=[RealtimeSession.STATUS_SCHEDULED, RealtimeSession.STATUS_LIVE],
+            status=RealtimeSession.STATUS_LIVE,
         )
         .only("id", "session_type", "stream_service", "status", "stream_status", "updated_at")
         .order_by("-updated_at")[:20]

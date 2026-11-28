@@ -505,7 +505,7 @@ def refresh_obs_session_stream_health(session, *, force_refresh=False, persist=T
     if (
         session.session_type != session.TYPE_BROADCASTING
         or session.stream_service != session.STREAM_SERVICE_OBS
-        or session.status == session.STATUS_ENDED
+        or session.status != getattr(session, "STATUS_LIVE", "live")
     ):
         return {
             "stream_status": str(getattr(session, "stream_status", "") or "").strip(),

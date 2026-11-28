@@ -201,3 +201,41 @@ class OneClassOnAirTests(APITestCase):
             lifecycle.open_session_for_start(self.make_class("IV"))
 
         self.assertFalse(OutboxEvent.objects.filter(event_type=lifecycle.EVENT_CHAT_RESET).exists())
+
+    @patch("apps.realtime.services.get_owncast_public_status", return_value={"online": True})
+    def test_scheduled_obs_session_does_not_become_stream_live_before_start(self, _mock_status):
+        from apps.realtime.services import refresh_obs_session_stream_health
+
+        batch4 = self.make_class("IV", status=RealtimeSession.STATUS_SCHEDULED)
+
+        result = refresh_obs_session_stream_health(batch4, force_refresh=True, persist=True)
+
+        batch4.refresh_from_db()
+        self.assertEqual(batch4.status, RealtimeSession.STATUS_SCHEDULED)
+        self.assertEqual(batch4.stream_status, RealtimeSession.STREAM_IDLE)
+        self.assertFalse(result["changed"])
+
+    @override_settings(**OBS_SETTINGS)
+    @patch("apps.realtime.views.refresh_obs_session_stream_health", side_effect=_obs_health_live)
+    @patch("apps.realtime.views.sync_owncast_stream_key", return_value={"success": True})
+    def test_prepare_obs_stream_opens_scheduled_session_even_if_stream_status_was_live(self, _sync, _health):
+        batch3 = self.make_class("III", status=RealtimeSession.STATUS_LIVE, started_minutes_ago=60)
+        batch4 = self.make_class(
+            "IV",
+            status=RealtimeSession.STATUS_SCHEDULED,
+            stream_status=RealtimeSession.STREAM_LIVE,
+        )
+        self.client.force_authenticate(user=self.host)
+
+        response = self.client.post(
+            reverse("realtime-session-stream-start", kwargs={"pk": batch4.pk}), {}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        batch4.refresh_from_db()
+        batch3.refresh_from_db()
+        self.assertEqual(batch4.status, RealtimeSession.STATUS_LIVE)
+        self.assertIsNotNone(batch4.started_at)
+        self.assertEqual(batch3.status, RealtimeSession.STATUS_ENDED)
+        self.assertEqual(batch3.end_reason, lifecycle.END_REASON_SUPERSEDED)
+        self.assertIn("Ended", response.json()["message"])

@@ -1014,9 +1014,9 @@ class RealtimeSessionJoinView(APIView):
         #
         # Cached, single-flight Owncast status applied in memory only: a whole
         # class joining at once costs one Owncast call and no row writes.
-        refresh_obs_session_stream_health(session, persist=False)
         if session.status == RealtimeSession.STATUS_SCHEDULED:
-            session.mark_live()
+            live_lifecycle.open_session_for_start(session)
+        refresh_obs_session_stream_health(session, persist=False)
         # If a newer sign-in evicts this device mid-class, it finishes this
         # class with a banner (apps/users/live_grace.py).
         note_live_class_attendance(request.user, request.auth, session.pk)
@@ -2671,7 +2671,7 @@ class RealtimeSessionStreamStartView(APIView):
 
     def _prepare_obs_stream(self, request, session):
         was_obs_marked_live = session.stream_status == RealtimeSession.STREAM_LIVE
-        if was_obs_marked_live:
+        if was_obs_marked_live and session.status == RealtimeSession.STATUS_LIVE:
             health = refresh_obs_session_stream_health(session, force_refresh=True)
             if session.stream_status == RealtimeSession.STREAM_LIVE and health.get("online") is True:
                 # Idempotent: OBS is publishing right now. Re-syncing the key or
