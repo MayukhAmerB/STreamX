@@ -90,7 +90,7 @@ describe("landing (HackPath philosophy)", () => {
     expect(h1).toContain("Verify it.");
     expect(h1).toContain("Prove it.");
     expect(h1).not.toContain("hp-hand");
-    expect(markup).toContain("Fri · Sat · Sun 7 PM IST");
+    expect(markup).toContain("Fri · Sat · Sun 9 PM IST");
     expect(markup).toMatch(/class="hp-hero__badge-live"[^>]*>.*?Live</);
     for (const tag of ["photo", "metadata", "street view", "username", "crt.sh"]) expect(markup).toContain(`<span class="hp-console__tag">${tag}</span>`);
     expect(markup).toContain("Case closed");
@@ -173,7 +173,7 @@ describe("landing: batches, packages and rewards (v4.0-Thrallback)", () => {
     expect(markup).toContain("29 October 2026");
     expect(markup).toContain("₹3,500");
     expect(markup).toContain('href="/courses/28"');
-    expect(markup).toContain("Fri, Sat and Sun, 7–8 PM IST");
+    expect(markup).toContain("Fri, Sat and Sun, 9–10 PM IST");
     expect(markup).toContain("Batch II");
     expect(markup).toContain("Batch III");
     const changed = html(<BatchesBand courses={[{ ...BATCH_IV, price: "4200.00" }]} />);

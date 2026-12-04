@@ -1,10 +1,10 @@
 export const DEFAULT_LIVE_CLASS_SCHEDULE = {
   days: ["Friday", "Saturday", "Sunday"],
-  start_time: "19:00",
-  end_time: "20:00",
+  start_time: "21:00",
+  end_time: "22:00",
   timezone: "Asia/Kolkata",
   timezone_label: "IST",
-  label: "Friday, Saturday and Sunday, 7:00 PM to 8:00 PM IST",
+  label: "Friday, Saturday and Sunday, 9:00 PM to 10:00 PM IST",
   is_open: false,
   next_start: null,
   next_end: null,
@@ -38,7 +38,7 @@ export function resolveLiveClassSchedule(sessions) {
 }
 
 export function formatNextLiveWindow(schedule) {
-  if (!schedule?.next_start) return "Friday, Saturday and Sunday at 7:00 PM IST";
+  if (!schedule?.next_start) return "Friday, Saturday and Sunday at 9:00 PM IST";
   const value = new Date(schedule.next_start);
   if (Number.isNaN(value.getTime())) return schedule.label || DEFAULT_LIVE_CLASS_SCHEDULE.label;
   return new Intl.DateTimeFormat("en-IN", {

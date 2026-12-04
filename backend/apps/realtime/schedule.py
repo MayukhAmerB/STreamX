@@ -8,9 +8,9 @@ from django.utils import timezone
 LIVE_CLASS_TIMEZONE_NAME = "Asia/Kolkata"
 LIVE_CLASS_TIMEZONE = ZoneInfo(LIVE_CLASS_TIMEZONE_NAME)
 LIVE_CLASS_WEEKDAYS = (4, 5, 6)  # Friday, Saturday, Sunday
-LIVE_CLASS_START_TIME = time(hour=19, minute=0)
-LIVE_CLASS_END_TIME = time(hour=20, minute=0)
-LIVE_CLASS_SCHEDULE_LABEL = "Friday, Saturday and Sunday, 7:00 PM to 8:00 PM IST"
+LIVE_CLASS_START_TIME = time(hour=21, minute=0)
+LIVE_CLASS_END_TIME = time(hour=22, minute=0)
+LIVE_CLASS_SCHEDULE_LABEL = "Friday, Saturday and Sunday, 9:00 PM to 10:00 PM IST"
 
 
 def _localize(value):
@@ -49,8 +49,8 @@ def get_live_class_schedule_snapshot(now=None):
         "timezone": LIVE_CLASS_TIMEZONE_NAME,
         "timezone_label": "IST",
         "days": ["Friday", "Saturday", "Sunday"],
-        "start_time": "19:00",
-        "end_time": "20:00",
+        "start_time": LIVE_CLASS_START_TIME.strftime("%H:%M"),
+        "end_time": LIVE_CLASS_END_TIME.strftime("%H:%M"),
         "label": LIVE_CLASS_SCHEDULE_LABEL,
         "is_open": is_open,
         "next_start": next_start.isoformat() if next_start else None,

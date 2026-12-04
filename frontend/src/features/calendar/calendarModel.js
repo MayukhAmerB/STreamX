@@ -220,7 +220,7 @@ export function emptyScheduleForm(today = todayKey()) {
     start_date: today,
     end_date: addDays(today, 90),
     weekdays: [4, 5, 6],
-    start_time: "19:00",
+    start_time: "21:00",
     duration_minutes: 60,
     host: "",
     session_type: "meeting",

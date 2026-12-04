@@ -132,7 +132,7 @@ describe("schedule editor", () => {
     const form = emptyScheduleForm("2026-11-15");
     expect(buildSchedulePayload(form).errors).toMatchObject({ course: expect.any(String), live_class: expect.any(String) });
     const { body } = buildSchedulePayload({ ...form, course: "4", live_class: "8", weekdays: toggleWeekday([4, 5, 6], 0) });
-    expect(body).toMatchObject({ course: 4, live_class: 8, weekdays: [0, 4, 5, 6], start_time: "19:00", timezone: "Asia/Kolkata" });
+    expect(body).toMatchObject({ course: 4, live_class: 8, weekdays: [0, 4, 5, 6], start_time: "21:00", timezone: "Asia/Kolkata" });
     expect(buildSchedulePayload({ ...form, course: "4", live_class: "8", weekdays: [] }).errors.weekdays).toBeTruthy();
   });
 

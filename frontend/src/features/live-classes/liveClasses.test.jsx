@@ -78,7 +78,7 @@ describe("schedule labels and calendar file", () => {
     expect(formatScheduleTime(schedule)).toBe("7:00 – 8:00 PM IST");
     expect(formatScheduleSummary(schedule)).toBe("Fri, Sat & Sun · 7:00 – 8:00 PM IST");
     expect(formatScheduleTime({ ...schedule, start_time: "11:30", end_time: "13:00" })).toBe("11:30 AM – 1:00 PM IST");
-    expect(formatScheduleSummary(null)).toBe("Fri, Sat & Sun · 7:00 – 8:00 PM IST");
+    expect(formatScheduleSummary(null)).toBe("Fri, Sat & Sun · 9:00 – 10:00 PM IST");
   });
 
   it("builds a recurring iCalendar event from the next class", () => {

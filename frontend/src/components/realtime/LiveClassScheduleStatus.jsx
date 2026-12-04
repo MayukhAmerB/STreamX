@@ -40,7 +40,7 @@ export default function LiveClassScheduleStatus({ schedule, liveSession, compact
       <h3 className={`${compact ? "mt-2 text-lg" : "mt-3 text-2xl"} font-reference font-semibold text-white`}>
         Friday, Saturday and Sunday
       </h3>
-      <p className="mt-2 text-base font-semibold text-[#D7D7D7]">7:00 PM to 8:00 PM IST</p>
+      <p className="mt-2 text-base font-semibold text-[#D7D7D7]">9:00 PM to 10:00 PM IST</p>
       <p className="mt-3 text-sm leading-6 text-[#929292]">
         No approved session is live right now. This screen will automatically show the live entry
         when your instructor starts an enrolled class during the scheduled hour.

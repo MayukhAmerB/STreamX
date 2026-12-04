@@ -238,7 +238,7 @@ export default function JoinLivePage() {
       setJoinState({
         loadingId: null,
         error: "",
-        info: "This class is not live yet. Live classes run Friday, Saturday and Sunday from 7:00 PM to 8:00 PM IST.",
+        info: "This class is not live yet. Live classes run Friday, Saturday and Sunday from 9:00 PM to 10:00 PM IST.",
       });
       return;
     }

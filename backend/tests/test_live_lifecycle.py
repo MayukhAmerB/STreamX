@@ -1016,19 +1016,47 @@ class ResourceProfileTests(LifecycleFixture, TestCase):
         self.assertEqual(resource_profile.apply_auto_resource_profile(MONDAY_NOON), "broadcast")
         self.assertEqual(ServerResourceProfile.get_solo().profile, "broadcast")
 
-    def test_class_window_and_lead_time(self):
-        self.assertTrue(resource_profile.in_class_window(FRIDAY_CLASS))
-        self.assertTrue(resource_profile.in_class_window(FRIDAY_EARLY))
-        self.assertFalse(resource_profile.in_class_window(ist(2026, 11, 13, 18, 40)))
-        self.assertFalse(resource_profile.in_class_window(MONDAY_NOON))
-        self.assertEqual(resource_profile.desired_profile(FRIDAY_EARLY), "broadcast")
+    def calendar_class(self, start, minutes=60, status="scheduled"):
+        from apps.attendance.models import ClassSchedule, ScheduledClass
+
+        schedule = getattr(self, "_schedule", None) or ClassSchedule.objects.create(
+            course=self.course, live_class=self.live_class, name="Batch", start_date=start.date(), end_date=start.date(),
+            weekdays=[start.weekday()], start_time=start.time(), host=self.instructor,
+        )
+        self._schedule = schedule
+        return ScheduledClass.objects.create(
+            schedule=schedule, occurrence_key=f"k-{start.isoformat()}", original_date=start.date(),
+            title="Class", course=self.course, starts_at=start, ends_at=start + timedelta(minutes=minutes), status=status,
+        )
+
+    def test_class_window_follows_the_calendar(self):
+        self.calendar_class(ist(2026, 11, 13, 21, 0))
+        window = resource_profile.in_class_window
+        self.assertFalse(window(ist(2026, 11, 13, 20, 44)))
+        self.assertTrue(window(ist(2026, 11, 13, 20, 45)))  # 15 min before
+        self.assertTrue(window(ist(2026, 11, 13, 21, 30)))
+        self.assertTrue(window(ist(2026, 11, 13, 22, 14)))  # 15 min after
+        self.assertFalse(window(ist(2026, 11, 13, 22, 15)))
+        self.assertFalse(window(MONDAY_NOON))
+        self.assertEqual(resource_profile.desired_profile(ist(2026, 11, 13, 20, 50)), "broadcast")
+
+    def test_back_to_back_classes_stay_on_broadcast_until_the_last_ends(self):
+        self.calendar_class(ist(2026, 11, 13, 20, 0))
+        self.calendar_class(ist(2026, 11, 13, 21, 0))
+        for hour, minute in ((19, 45), (20, 30), (21, 0), (21, 59), (22, 14)):
+            self.assertTrue(resource_profile.in_class_window(ist(2026, 11, 13, hour, minute)), (hour, minute))
+        self.assertFalse(resource_profile.in_class_window(ist(2026, 11, 13, 22, 16)))
+
+    def test_cancelled_classes_do_not_hold_broadcast(self):
+        self.calendar_class(ist(2026, 11, 13, 20, 0), status="cancelled")
+        self.assertFalse(resource_profile.in_class_window(ist(2026, 11, 13, 20, 10)))
 
     def test_meeting_profile_and_revert_after_ten_minutes(self):
         meeting = self.make_session(session_type=RealtimeSession.TYPE_MEETING)
         self.assertEqual(resource_profile.desired_profile(MONDAY_NOON), "meeting")
         lifecycle.end_session(meeting.pk, reason="host")
         self.assertIsNone(resource_profile.desired_profile(timezone.now()))  # hold right after End
-        cache.set(lifecycle.LAST_LIVE_ACTIVITY_KEY, time.time() - 700, timeout=3600)
+        cache.set(lifecycle.LAST_LIVE_ACTIVITY_KEY, time.time() - 1000, timeout=3600)
         self.assertEqual(resource_profile.desired_profile(MONDAY_NOON), "content")
 
     def test_a_manual_choice_is_kept_until_the_decision_changes(self):
@@ -1044,18 +1072,18 @@ class ResourceProfileTests(LifecycleFixture, TestCase):
 @override_settings(REALTIME_PRECLASS_PROBE_ENABLED=True)
 class PreflightTests(LifecycleFixture, APITestCase):
     def test_probe_window_is_ten_minutes_before_class(self):
-        self.assertEqual(preflight.preclass_probe_due(ist(2026, 11, 13, 18, 52)), "2026-11-13")
-        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 13, 18, 49)))
-        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 13, 19, 0)))
-        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 16, 18, 55)))
+        self.assertEqual(preflight.preclass_probe_due(ist(2026, 11, 13, 20, 52)), "2026-11-13")
+        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 13, 20, 49)))
+        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 13, 21, 0)))
+        self.assertIsNone(preflight.preclass_probe_due(ist(2026, 11, 16, 20, 55)))
 
     def test_probe_runs_once_per_class_and_reports_red_checks(self):
         ok = lambda: {"name": "owncast", "ok": True, "detail": "HTTP 200"}  # noqa: E731
         bad = lambda: {"name": "egress", "ok": False, "detail": "refused"}  # noqa: E731
         with patch.object(preflight, "CHECKS", (ok, bad)):
             with self.assertLogs("ops.realtime", level="ERROR"):
-                first = preflight.schedule_preclass_probe(ist(2026, 11, 13, 18, 52))
-            second = preflight.schedule_preclass_probe(ist(2026, 11, 13, 18, 55))
+                first = preflight.schedule_preclass_probe(ist(2026, 11, 13, 20, 52))
+            second = preflight.schedule_preclass_probe(ist(2026, 11, 13, 20, 55))
         self.assertFalse(first["ok"])
         self.assertEqual(first["failed"], ["egress"])
         self.assertIsNone(second)

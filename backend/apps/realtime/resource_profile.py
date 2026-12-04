@@ -7,10 +7,10 @@ The host ops agent applies ``ServerResourceProfile.profile`` with
 (60 s, plus a nudge on Go Live / OBS prepare) chooses it:
 
 * broadcast  a broadcast session is live with a feed starting/live/
-             interrupted, or the weekly class window is near
-             (15 min before the start to 10 min after the end);
+             interrupted, or a calendar class is near
+             (15 min before its start to 15 min after its end);
 * meeting    a meeting session is live and no broadcast needs the cores;
-* content    nothing live for 10 minutes;
+* content    nothing live for 15 minutes;
 * hold       otherwise (just after a class ended): no change.
 
 A manual choice in the admin is respected until the automatic decision
@@ -21,7 +21,7 @@ one it wrote).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.cache import cache
@@ -33,8 +33,8 @@ logger = logging.getLogger("ops.realtime")
 
 LAST_AUTO_DECISION_KEY = "realtime:auto-profile:last"
 PRE_CLASS_LEAD = timedelta(minutes=15)
-POST_CLASS_HOLD = timedelta(minutes=10)
-REVERT_AFTER_SECONDS = 600
+POST_CLASS_HOLD = timedelta(minutes=15)
+REVERT_AFTER_SECONDS = 900
 
 
 def auto_profile_enabled() -> bool:
@@ -42,19 +42,20 @@ def auto_profile_enabled() -> bool:
 
 
 def in_class_window(now=None) -> bool:
-    from .schedule import (
-        LIVE_CLASS_END_TIME,
-        LIVE_CLASS_START_TIME,
-        LIVE_CLASS_TIMEZONE,
-        LIVE_CLASS_WEEKDAYS,
-    )
+    """Broadcast cores from 15 min before a calendar class to 15 min after it.
 
-    local = (now or timezone.now()).astimezone(LIVE_CLASS_TIMEZONE)
-    if local.weekday() not in LIVE_CLASS_WEEKDAYS:
-        return False
-    start = datetime.combine(local.date(), LIVE_CLASS_START_TIME, tzinfo=LIVE_CLASS_TIMEZONE) - PRE_CLASS_LEAD
-    end = datetime.combine(local.date(), LIVE_CLASS_END_TIME, tzinfo=LIVE_CLASS_TIMEZONE) + POST_CLASS_HOLD
-    return start <= local < end
+    Read from the calendar (``ScheduledClass``), so it follows the real
+    timetable of every batch. Back-to-back classes overlap their windows, so
+    the profile stays on Broadcast until 15 min after the last one ends.
+    """
+    from apps.attendance.models import ScheduledClass
+
+    moment = now or timezone.now()
+    return ScheduledClass.objects.filter(
+        status=ScheduledClass.STATUS_SCHEDULED,
+        starts_at__lte=moment + PRE_CLASS_LEAD,
+        ends_at__gt=moment - POST_CLASS_HOLD,
+    ).exists()
 
 
 def desired_profile(now=None) -> str | None:

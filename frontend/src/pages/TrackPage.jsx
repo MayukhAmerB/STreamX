@@ -56,7 +56,7 @@ export const OSINT_FAQ = [
   },
   {
     q: "How do the live cohorts work?",
-    a: "Three live sessions a week (Fri, Sat and Sun, 7 PM IST), protected recordings, a weekly report marked by an instructor, then the timed examination and a certificate anyone can verify.",
+    a: "Three live sessions a week (Fri, Sat and Sun, 9 PM IST), protected recordings, a weekly report marked by an instructor, then the timed examination and a certificate anyone can verify.",
   },
 ];
 

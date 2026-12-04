@@ -134,7 +134,7 @@ export default function LiveClassViewingStage({
               <h2 className="mt-3 font-reference text-2xl font-semibold text-white sm:text-4xl">
                 Friday, Saturday and Sunday
               </h2>
-              <p className="mt-3 text-lg font-semibold text-[#D6D6D6]">7:00 PM to 8:00 PM IST</p>
+              <p className="mt-3 text-lg font-semibold text-[#D6D6D6]">9:00 PM to 10:00 PM IST</p>
               <p className="mt-3 text-sm leading-6 text-[#8F8F8F]">
                 This player will become available when your instructor starts an approved session.
               </p>
