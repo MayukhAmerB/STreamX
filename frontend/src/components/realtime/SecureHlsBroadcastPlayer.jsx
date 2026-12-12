@@ -190,6 +190,23 @@ function StreamReconnectOverlay({ offline = false, hadPlayback = true, hostRecon
   );
 }
 
+export const ISSUE_BANNER_DELAY_MS = 4_000;
+
+/** True once ``value`` has been set (truthy) for ``delayMs`` without clearing. */
+export function useDelayedPresence(value, delayMs) {
+  const [visible, setVisible] = useState(false);
+  const present = Boolean(value);
+  useEffect(() => {
+    if (!present) {
+      setVisible(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [present, delayMs]);
+  return present && visible;
+}
+
 export default function SecureHlsBroadcastPlayer({
   sessionId = null,
   bootstrapUrl = "",
@@ -223,6 +240,10 @@ export default function SecureHlsBroadcastPlayer({
   const [bootstrapReady, setBootstrapReady] = useState(false);
   const [bootstrapError, setBootstrapError] = useState("");
   const [connectionIssue, setConnectionIssue] = useState(null);
+  // The "Connection error ... reconnecting" banner only appears when a problem
+  // lasts: most freezes recover within a second or two on their own, and a
+  // banner flashing on each one read to students as "the class is broken".
+  const issueVisible = useDelayedPresence(connectionIssue, ISSUE_BANNER_DELAY_MS);
   const [bootstrapGeneration, setBootstrapGeneration] = useState(0);
   const [playerGeneration, setPlayerGeneration] = useState(0);
   const [unsupportedBrowser, setUnsupportedBrowser] = useState(false);
@@ -1220,7 +1241,7 @@ export default function SecureHlsBroadcastPlayer({
           This broadcast session has ended.
         </div>
       ) : null}
-      {bootstrapReady && connectionIssue && !streamReconnect && sessionExpectedLive && autoplayState !== "blocked" ? (
+      {bootstrapReady && connectionIssue && issueVisible && !streamReconnect && sessionExpectedLive && autoplayState !== "blocked" ? (
         <div className="absolute inset-x-3 top-3 z-30 rounded-xl border border-[#F3E2B3]/30 bg-[#0a0a0a]/95 px-3 py-2.5 text-center text-xs leading-5 text-[#F3E2B3] shadow-[0_12px_30px_rgba(0,0,0,0.34)] backdrop-blur sm:left-1/2 sm:right-auto sm:w-[min(32rem,calc(100%-1.5rem))] sm:-translate-x-1/2">
           <span>{connectionIssue.message}</span>
           <button
