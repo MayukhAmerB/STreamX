@@ -50,6 +50,9 @@ const MEDIA_ERROR_DEDUP_MS = 1_000;
 const RECONNECT_JITTER_MS = 2_000;
 const HEALTHY_PLAYBACK_CONFIRM_MS = 10_000;
 
+// A weak or dropping connection keeps retrying quietly (8 s apart at most) for
+// several minutes instead of failing the player: students are never thrown out.
+const PATIENT_RETRIES = 60;
 const retryPolicy = (maxNumRetry) => ({
   maxNumRetry,
   retryDelayMs: 500,
@@ -84,7 +87,7 @@ function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = 
       reason: "network",
       hlsErrorType: normalizedErrorType,
       httpStatus: normalizedStatus,
-      message: "Connection error: your internet connection was lost. Reconnecting when it returns...",
+      message: "You're offline. The class resumes here automatically when your internet is back.",
     };
   }
   if (normalizedStatus === 401 || normalizedStatus === 403) {
@@ -92,7 +95,7 @@ function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = 
       reason: "authorization",
       hlsErrorType: normalizedErrorType,
       httpStatus: normalizedStatus,
-      message: "Connection error: your secure viewing session was interrupted. Reconnecting automatically...",
+      message: "Reconnecting...",
     };
   }
   if (normalizedStatus >= 500) {
@@ -100,7 +103,7 @@ function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = 
       reason: "upstream",
       hlsErrorType: normalizedErrorType,
       httpStatus: normalizedStatus,
-      message: "Connection error: the streaming service is temporarily unavailable. Reconnecting automatically...",
+      message: "Reconnecting...",
     };
   }
   if (normalizedErrorType === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -108,14 +111,14 @@ function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = 
       reason: "media",
       hlsErrorType: normalizedErrorType,
       httpStatus: normalizedStatus,
-      message: "Connection error: video playback was interrupted. Reconnecting automatically...",
+      message: "Reconnecting...",
     };
   }
   return {
     reason: "network",
     hlsErrorType: normalizedErrorType,
     httpStatus: normalizedStatus,
-    message: "Connection error: the video connection was interrupted. Checking the connection and reconnecting...",
+    message: "Reconnecting...",
   };
 }
 
@@ -191,6 +194,50 @@ function StreamReconnectOverlay({ offline = false, hadPlayback = true, hostRecon
 }
 
 export const ISSUE_BANNER_DELAY_MS = 4_000;
+const BUFFERING_SPINNER_DELAY_MS = 700;
+
+function isBrowserOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/** YouTube-style: a small spinner over the last frame while the video buffers. */
+export function BufferingIndicator({ offlineMessage = "" }) {
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3">
+      <span
+        aria-hidden="true"
+        className="h-10 w-10 animate-spin rounded-full border-[3px] border-white/25 border-t-white motion-reduce:animate-none"
+      />
+      <span className="sr-only">Buffering</span>
+      {offlineMessage ? (
+        <span className="rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white">{offlineMessage}</span>
+      ) : null}
+    </div>
+  );
+}
+
+/** True while the video element is waiting for data (shown after a short delay). */
+function useVideoBuffering(videoRef, active) {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !active) {
+      setWaiting(false);
+      return undefined;
+    }
+    const onWaiting = () => setWaiting(true);
+    const onProgress = () => setWaiting(false);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("playing", onProgress);
+    video.addEventListener("timeupdate", onProgress);
+    return () => {
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("playing", onProgress);
+      video.removeEventListener("timeupdate", onProgress);
+    };
+  }, [videoRef, active]);
+  return useDelayedPresence(waiting, BUFFERING_SPINNER_DELAY_MS);
+}
 
 /** True once ``value`` has been set (truthy) for ``delayMs`` without clearing. */
 export function useDelayedPresence(value, delayMs) {
@@ -247,6 +294,7 @@ export default function SecureHlsBroadcastPlayer({
   const [bootstrapGeneration, setBootstrapGeneration] = useState(0);
   const [playerGeneration, setPlayerGeneration] = useState(0);
   const [unsupportedBrowser, setUnsupportedBrowser] = useState(false);
+  const buffering = useVideoBuffering(videoRef, bootstrapReady && !unsupportedBrowser);
   // "" while playback is normal, "muted" after autoplay only succeeded muted,
   // "blocked" when the browser requires a click before any playback.
   const [autoplayState, setAutoplayState] = useState("");
@@ -1003,6 +1051,13 @@ export default function SecureHlsBroadcastPlayer({
         lowLatencyMode: false,
         backBufferLength: 60,
         liveSyncDurationCount: LIVE_SYNC_DURATION_COUNT,
+        // Adaptive quality (720p / 480p / 360p): start from a safe estimate and
+        // climb within seconds; switch down before the buffer runs dry.
+        startLevel: -1,
+        abrEwmaDefaultEstimate: 600_000,
+        abrBandWidthFactor: 0.8,
+        abrBandWidthUpFactor: 0.6,
+        testBandwidth: true,
         liveMaxLatencyDurationCount: LIVE_MAX_LATENCY_DURATION_COUNT,
         liveSyncOnStallIncrease: 2,
         maxBufferLength: 45,
@@ -1014,24 +1069,24 @@ export default function SecureHlsBroadcastPlayer({
           default: {
             maxTimeToFirstByteMs: 10_000,
             maxLoadTimeMs: 30_000,
-            timeoutRetry: retryPolicy(4),
-            errorRetry: retryPolicy(8),
+            timeoutRetry: retryPolicy(PATIENT_RETRIES),
+            errorRetry: retryPolicy(PATIENT_RETRIES),
           },
         },
         playlistLoadPolicy: {
           default: {
             maxTimeToFirstByteMs: 10_000,
             maxLoadTimeMs: 30_000,
-            timeoutRetry: retryPolicy(4),
-            errorRetry: retryPolicy(8),
+            timeoutRetry: retryPolicy(PATIENT_RETRIES),
+            errorRetry: retryPolicy(PATIENT_RETRIES),
           },
         },
         fragLoadPolicy: {
           default: {
             maxTimeToFirstByteMs: 15_000,
             maxLoadTimeMs: 120_000,
-            timeoutRetry: retryPolicy(4),
-            errorRetry: retryPolicy(10),
+            timeoutRetry: retryPolicy(PATIENT_RETRIES),
+            errorRetry: retryPolicy(PATIENT_RETRIES),
           },
         },
         xhrSetup: (xhr) => {
@@ -1241,18 +1296,8 @@ export default function SecureHlsBroadcastPlayer({
           This broadcast session has ended.
         </div>
       ) : null}
-      {bootstrapReady && connectionIssue && issueVisible && !streamReconnect && sessionExpectedLive && autoplayState !== "blocked" ? (
-        <div className="absolute inset-x-3 top-3 z-30 rounded-xl border border-[#F3E2B3]/30 bg-[#0a0a0a]/95 px-3 py-2.5 text-center text-xs leading-5 text-[#F3E2B3] shadow-[0_12px_30px_rgba(0,0,0,0.34)] backdrop-blur sm:left-1/2 sm:right-auto sm:w-[min(32rem,calc(100%-1.5rem))] sm:-translate-x-1/2">
-          <span>{connectionIssue.message}</span>
-          <button
-            type="button"
-            data-playback-gesture-ignore="true"
-            onClick={retryNow}
-            className="ml-2 whitespace-nowrap font-semibold text-white underline decoration-white/50 underline-offset-2 hover:decoration-white"
-          >
-            Retry now
-          </button>
-        </div>
+      {bootstrapReady && (buffering || (connectionIssue && issueVisible)) && !streamReconnect && sessionExpectedLive && autoplayState !== "blocked" ? (
+        <BufferingIndicator offlineMessage={connectionIssue?.reason === "network" && isBrowserOffline() ? connectionIssue.message : ""} />
       ) : null}
     </ProtectedPlaybackSurface>
   );

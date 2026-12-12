@@ -434,7 +434,8 @@ export function buildStreamOutageReport({ kind = "offline", outageMs = 0, attemp
 
 // hls.js live tuning: 3 target durations behind the live edge (was 5, which put
 // the video 20-30 s behind chat), and catch up past 10.
-export const LIVE_SYNC_DURATION_COUNT = 3;
+// 4 segments behind live: a cushion that absorbs short connection dips.
+export const LIVE_SYNC_DURATION_COUNT = 4;
 export const LIVE_MAX_LATENCY_DURATION_COUNT = 10;
 // Offer "Jump to live" once the viewer is this many target durations behind.
 export const JUMP_TO_LIVE_TARGET_DURATIONS = 4;

@@ -13,8 +13,8 @@ import {
 } from "./hlsPlaybackRecovery";
 
 describe("live HLS tuning", () => {
-  it("stays 3 target durations behind the edge and recovers freezes in 12-15 s", () => {
-    expect(LIVE_SYNC_DURATION_COUNT).toBe(3);
+  it("stays 4 target durations behind the edge and recovers freezes in 12-15 s", () => {
+    expect(LIVE_SYNC_DURATION_COUNT).toBe(4);
     expect(LIVE_MAX_LATENCY_DURATION_COUNT).toBeGreaterThan(LIVE_SYNC_DURATION_COUNT);
     expect(PLAYBACK_FREEZE_THRESHOLD_MS).toBeGreaterThanOrEqual(12_000);
     expect(PLAYBACK_FREEZE_THRESHOLD_MS).toBeLessThanOrEqual(15_000);
