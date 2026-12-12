@@ -1057,7 +1057,8 @@ class ResourceProfileTests(LifecycleFixture, TestCase):
         lifecycle.end_session(meeting.pk, reason="host")
         self.assertIsNone(resource_profile.desired_profile(timezone.now()))  # hold right after End
         cache.set(lifecycle.LAST_LIVE_ACTIVITY_KEY, time.time() - 1000, timeout=3600)
-        self.assertEqual(resource_profile.desired_profile(MONDAY_NOON), "content")
+        # Idle time is measured against the real clock, so ask about "now".
+        self.assertEqual(resource_profile.desired_profile(timezone.now()), "content")
 
     def test_a_manual_choice_is_kept_until_the_decision_changes(self):
         self.studio()

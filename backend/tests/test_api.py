@@ -5298,6 +5298,27 @@ class RealtimeSessionTests(APITestCase):
         self.assertEqual(signed_payload["user_id"], self.viewer.id)
         self.assertEqual(signed_payload["next_path"], "/embed/video/")
         self.assertNotIn("client_ip", signed_payload)
+
+    def test_host_studio_monitor_launches_muted(self):
+        """The host's monitor must not play the class back on the host's speakers (echo)."""
+        session = RealtimeSession.objects.create(
+            title="Muted Monitor Session",
+            host=self.host,
+            session_type=RealtimeSession.TYPE_BROADCASTING,
+            linked_live_class=self.live_class,
+            linked_course=self.meeting_course,
+            status=RealtimeSession.STATUS_LIVE,
+            stream_embed_url="https://stream.example.com/embed/video",
+        )
+        self.login(self.host.email)
+        response = self.client.post(
+            reverse("realtime-session-owncast-stream-launch", kwargs={"pk": session.id}), {}, format="json",
+            HTTP_USER_AGENT="host-browser",
+        )
+        self.assertEqual(response.status_code, 200)
+        token = parse_qs(urlparse(response.data["data"]["launch_url"]).query)["token"][0]
+        payload = signing.loads(token, max_age=9000, salt="realtime.owncast-stream-bridge")
+        self.assertEqual(payload["next_path"], "/embed/video/?initiallyMuted=true")
         self.assertEqual(response.data["data"]["stream_embed_url"], "https://stream.example.com/embed/video")
         same_origin_launch_url = urlparse(response.data["data"]["same_origin_launch_url"])
         self.assertEqual(same_origin_launch_url.netloc, "")

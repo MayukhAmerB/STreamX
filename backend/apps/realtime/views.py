@@ -223,11 +223,18 @@ def _build_owncast_stream_launch_url(*, session, user, request, stream_embed_url
     if not stream_origin:
         return ""
 
+    next_path = _resolve_owncast_stream_next_path(stream_embed_url)
+    if session.is_moderator_allowed(user) and "initiallyMuted=" not in next_path:
+        # The host's studio monitor starts muted: playing the class back on the
+        # host's speakers feeds the delayed stream into the microphone (the
+        # host hears an echo of their own voice, and so do the students).
+        next_path = f"{next_path}{'&' if '?' in next_path else '?'}initiallyMuted=true"
+
     bridge_payload = signing.dumps(
         {
             "session_id": int(session.id),
             "user_id": int(user.id),
-            "next_path": _resolve_owncast_stream_next_path(stream_embed_url),
+            "next_path": next_path,
             "user_agent_hash": _request_user_agent_hash(request),
         },
         salt=_OWNCAST_STREAM_BRIDGE_SIGNING_SALT,

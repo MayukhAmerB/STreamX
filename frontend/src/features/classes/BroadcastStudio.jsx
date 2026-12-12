@@ -79,7 +79,7 @@ export default function BroadcastStudio({ session, onSession, confirm, header, u
           <StudioControls
             studio={studio}
             session={session}
-            onStopLive={() => studio.stopLive({ afterStop: recordings.refresh })}
+            onEndClass={() => studio.endClass({ afterEnd: recordings.refresh })}
           />
           <ViewerTheater session={session} viewer={viewer} chatEnabled={chatEnabled} />
         </div>

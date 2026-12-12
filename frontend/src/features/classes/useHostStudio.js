@@ -10,6 +10,7 @@ import {
   getRealtimeSession,
   goLiveRealtimeStream,
   startRealtimeStream,
+  endRealtimeSession,
   stopRealtimeStream,
 } from "../../api/realtime";
 import { sendRealtimeStreamHeartbeat } from "../../api/realtimeLive";
@@ -323,6 +324,29 @@ export default function useHostStudio({ session, onSession, confirm, onWentLive 
     }
   };
 
+  // One click ends the class for everyone (not just the stream): students are
+  // cut off, attendance is finalized and the recording is published.
+  const endClass = async ({ afterEnd } = {}) => {
+    if (!session) return;
+    if (!(await confirm(confirmCopy("end-class", session)))) return;
+    setStudioState((prev) => ({ ...prev, actionLoading: true, error: "", info: "Ending the class..." }));
+    try {
+      const updated = apiData(await endRealtimeSession(sessionId), null);
+      studioController.setLive(sessionId, false);
+      if (studioController.getSnapshot().sessionId === sessionId) await studioController.disconnect();
+      if (updated) onSession(updated);
+      afterEnd?.();
+      setStudioState((prev) => ({
+        ...prev,
+        actionLoading: false,
+        error: "",
+        info: obsMode ? "Class ended. You can stop streaming in OBS now." : "Class ended.",
+      }));
+    } catch (err) {
+      setStudioState((prev) => ({ ...prev, actionLoading: false, error: apiMessage(err, "Unable to end the class."), info: "" }));
+    }
+  };
+
   const setInfo = (info) => setStudioState((prev) => ({ ...prev, info, error: "" }));
   const setError = (error) => setStudioState((prev) => ({ ...prev, error, info: "" }));
 
@@ -344,6 +368,7 @@ export default function useHostStudio({ session, onSession, confirm, onWentLive 
     cancelGoLive,
     resumeDelivery,
     stopLive,
+    endClass,
     setInfo,
     setError,
   };

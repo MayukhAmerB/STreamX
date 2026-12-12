@@ -2,7 +2,7 @@ import "../features/live-classes/LiveClasses.scss";
 
 import { Search as SearchIcon } from "@carbon/icons-react";
 import { Button, ContentSwitcher, Search, Switch } from "@carbon/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import BroadcastViewerTheater from "../components/realtime/BroadcastViewerTheater";
 import MeetingRoomExperience from "../components/realtime/MeetingRoomExperience";
@@ -85,6 +85,13 @@ function readPersistedBroadcastPayload() {
   }
 }
 
+/** Restore the remembered class only while it is live and visible to this student. */
+export function canRestoreBroadcast(restored, liveRows) {
+  const id = restored?.session?.id;
+  if (!id || !Array.isArray(liveRows)) return false;
+  return liveRows.some((row) => String(row?.id) === String(id) && row?.status === "live");
+}
+
 function persistBroadcastPayload(payload) {
   if (typeof window === "undefined") return;
   try {
@@ -114,7 +121,13 @@ export default function JoinLivePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [joinState, setJoinState] = useState({ loadingId: null, error: "", info: "" });
-  const [activeSession, setActiveSession] = useState(() => readPersistedBroadcastPayload());
+  // The class this browser last watched is restored only once the session list
+  // confirms it is still live and visible to this student. Restoring it blindly
+  // made browsers reconnect to classes that ended days ago (400) or belong to
+  // another batch (403), on every visit, for weeks.
+  const [initialRestore] = useState(() => readPersistedBroadcastPayload());
+  const restoredBroadcastRef = useRef(initialRestore);
+  const [activeSession, setActiveSession] = useState(null);
   // Live-attendance XP: one presence ping a minute while the class is open and visible.
   useLivePresence(activeSession?.session?.id || null);
   // Attendance: once a minute while this live page is visible (live classes only).
@@ -149,6 +162,15 @@ export default function JoinLivePage() {
       const rows = Array.isArray(data) ? data.filter((item) => item.status !== "ended") : [];
       setSessions(rows);
       setError("");
+      const restored = restoredBroadcastRef.current;
+      if (restored) {
+        restoredBroadcastRef.current = null;
+        if (canRestoreBroadcast(restored, rows)) {
+          setActiveSession((current) => current || restored);
+        } else {
+          persistBroadcastPayload(null);
+        }
+      }
     } catch (err) {
       setError(apiMessage(err, "Unable to load live sessions."));
     } finally {

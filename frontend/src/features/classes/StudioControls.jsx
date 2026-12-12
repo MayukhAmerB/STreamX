@@ -70,10 +70,11 @@ function Notices({ studio, session, preflight }) {
   );
 }
 
-export default function StudioControls({ studio, session, onStopLive }) {
+export default function StudioControls({ studio, session, onEndClass }) {
   const { obsMode, connected, connecting, linked, studioLink, studioState, videoSource, profile } = studio;
   const ended = String(session?.status || "").toLowerCase() === "ended";
   const streamLive = !ended && session?.stream_status === "live";
+  const classLive = !ended && String(session?.status || "").toLowerCase() === "live";
   const busy = studioState.actionLoading;
   return (
     <div className="cls-controls">
@@ -98,8 +99,8 @@ export default function StudioControls({ studio, session, onStopLive }) {
           </div>
         ) : null}
         <div className="cls-controls__live">
-          <Button kind="danger--ghost" size="md" renderIcon={StopFilled} disabled={!streamLive || busy} onClick={onStopLive}>
-            Stop Live
+          <Button kind="danger" size="md" renderIcon={StopFilled} disabled={!classLive || busy} onClick={onEndClass}>
+            End class
           </Button>
           <Button
             kind="primary"

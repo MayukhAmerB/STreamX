@@ -23,7 +23,7 @@ import {
 } from "./classesModel";
 import { legacyClassesTarget } from "./LegacyClassesRedirect";
 import SessionRow from "./SessionRow";
-import { obsStartLabel } from "./StudioControls";
+import StudioControls, { obsStartLabel } from "./StudioControls";
 import { parseTimeoutMinutes } from "./useChatModeration";
 import { hostClassPayload, initialHostClassForm } from "./useHostClassForm";
 import { viewerStatusMessage } from "./useViewerBroadcast";
@@ -172,6 +172,23 @@ describe("classes model", () => {
     expect(buildJoinLink({ id: 3, join_url: "https://y/join" }, "https://x.test")).toBe("https://y/join");
     expect(obsStartLabel({ stream_status: "" })).toBe("Start Live");
     expect(obsStartLabel({ stream_status: "stopped" })).toBe("Resume OBS");
+  });
+
+  it("offers one End class button while the class is live (not just Stop Live)", () => {
+    const studio = {
+      obsMode: true, connected: false, connecting: false, linked: false,
+      studioLink: { link: "idle", live: false }, studioState: { actionLoading: false, error: "", info: "" },
+      videoSource: "", profile: "", preflight: null, startLive: () => {},
+    };
+    const live = renderToStaticMarkup(
+      <StudioControls studio={studio} session={{ ...obs, status: "live", stream_status: "stopped" }} onEndClass={() => {}} />
+    );
+    expect(live).toContain("End class");
+    expect(live).not.toContain("Stop Live");
+    expect(live).not.toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*End class/s);
+    const scheduled = renderToStaticMarkup(<StudioControls studio={studio} session={obs} onEndClass={() => {}} />);
+    expect(scheduled).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*End class/s);
+    expect(confirmCopy("end-class", { title: "OSINT Batch IV · Friday" }).confirmLabel).toBe("End class");
   });
 });
 

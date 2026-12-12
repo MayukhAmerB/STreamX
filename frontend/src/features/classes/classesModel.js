@@ -296,6 +296,15 @@ export function confirmCopy(kind, session) {
       danger: true,
     };
   }
+  if (kind === "end-class") {
+    return {
+      title: `End “${name}” for everyone?`,
+      objectName: name,
+      body: "Students are disconnected straight away, attendance is taken and the recording is published to its module. Stop streaming in OBS afterwards. A class that has ended cannot go live again.",
+      confirmLabel: "End class",
+      danger: true,
+    };
+  }
   if (kind === "resync-key") {
     return {
       title: "Send the stream key to the server again?",
