@@ -78,7 +78,11 @@ function PlayerMessage({ children, onRetry = null }) {
   );
 }
 
-function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = {}) {
+function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false, details = "" } = {}) {
+  return { ...describePlaybackIssue({ errorType, httpStatus, offline }), hlsErrorDetails: String(details || "").slice(0, 80) };
+}
+
+function describePlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = {}) {
   const normalizedErrorType = String(errorType || "").trim();
   const normalizedStatus = Number(httpStatus || 0) || 0;
 
@@ -122,6 +126,9 @@ function getPlaybackIssue({ errorType = "", httpStatus = 0, offline = false } = 
   };
 }
 
+// The quality each class is playing at, for the playback reports admins see.
+const currentQualityBySession = new Map();
+
 function reportPlaybackIssue({ sessionId, issue, retryAttempt, lastReportedIssueRef }) {
   if (!sessionId || !issue?.reason) return;
   const key = `${issue.reason}:${issue.hlsErrorType}:${issue.httpStatus || 0}`;
@@ -136,6 +143,8 @@ function reportPlaybackIssue({ sessionId, issue, retryAttempt, lastReportedIssue
   void reportRealtimeBroadcastPlaybackIssue(sessionId, {
     reason: issue.reason,
     hls_error_type: issue.hlsErrorType,
+    hls_error_details: issue.hlsErrorDetails || "",
+    quality: currentQualityBySession.get(sessionId) || "",
     http_status: issue.httpStatus || 0,
     retry_attempt: retryAttempt,
   }).catch(() => {});
@@ -194,6 +203,19 @@ function StreamReconnectOverlay({ offline = false, hadPlayback = true, hostRecon
 }
 
 export const ISSUE_BANNER_DELAY_MS = 4_000;
+
+/** Seconds of video buffered ahead of the playhead. */
+function bufferedAhead(video) {
+  try {
+    const { buffered, currentTime } = video;
+    for (let i = 0; i < buffered.length; i += 1) {
+      if (buffered.start(i) <= currentTime + 0.1 && buffered.end(i) > currentTime) return buffered.end(i) - currentTime;
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
 const BUFFERING_SPINNER_DELAY_MS = 700;
 
 function isBrowserOffline() {
@@ -917,7 +939,10 @@ export default function SecureHlsBroadcastPlayer({
         state: recoveryState,
       });
       recoveryState = decision.state;
-      applyRecoveryAction(decision.action, getPlaybackIssue({ errorType: Hls.ErrorTypes.MEDIA_ERROR }));
+      applyRecoveryAction(
+        decision.action,
+        getPlaybackIssue({ errorType: Hls.ErrorTypes.MEDIA_ERROR, details: `videoElementError:${video.error?.code || 0}` })
+      );
     };
     // Ordinary buffering ("waiting"/"stalled") is left to hls.js's retry
     // policies; only a genuine freeze escalates, in place first.
@@ -1007,6 +1032,7 @@ export default function SecureHlsBroadcastPlayer({
         visible,
         online,
         consecutiveFreezes,
+        bufferStarved: bufferedAhead(video) < 0.5,
       });
       if (decision.action === RECOVERY_ACTIONS.AWAIT_STREAM) {
         enterStreamOutage(STREAM_OFFLINE_SIGNALS.MEDIA_ENDED, { tailExhausted: true });
@@ -1023,7 +1049,7 @@ export default function SecureHlsBroadcastPlayer({
       consecutiveFreezes += 1;
       lastPlaybackProgressAt = Date.now();
       startedAt = Date.now();
-      const issue = getPlaybackIssue({ errorType: Hls.ErrorTypes.MEDIA_ERROR });
+      const issue = getPlaybackIssue({ errorType: Hls.ErrorTypes.MEDIA_ERROR, details: "playbackFrozen13s" });
       if (decision.action === RECOVERY_ACTIONS.REBUILD) {
         schedulePlayerRecovery({ issue });
         return;
@@ -1049,7 +1075,12 @@ export default function SecureHlsBroadcastPlayer({
       hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
-        backBufferLength: 60,
+        // Played video kept in memory: unbounded (the hls.js default) or long
+        // back buffers stall cheap phones 30-90 minutes into a class.
+        backBufferLength: 30,
+        // Tolerate small audio/video timestamp gaps before a stall turns fatal.
+        maxBufferHole: 0.5,
+        nudgeMaxRetry: 5,
         liveSyncDurationCount: LIVE_SYNC_DURATION_COUNT,
         // Adaptive quality (720p / 480p / 360p): start from a safe estimate and
         // climb within seconds; switch down before the buffer runs dry.
@@ -1097,6 +1128,10 @@ export default function SecureHlsBroadcastPlayer({
       // and hls.js resumes the already-loaded stream by itself.
       hls.once(Hls.Events.MEDIA_ATTACHED, () => hls?.loadSource(hlsUrl));
       hls.attachMedia(video);
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+        const height = hls?.levels?.[data.level]?.height;
+        if (sessionId && height) currentQualityBySession.set(sessionId, `${height}p`);
+      });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         manifestParsed = true;
         attemptPlay();
@@ -1154,6 +1189,7 @@ export default function SecureHlsBroadcastPlayer({
           errorType: data.type,
           httpStatus,
           offline: typeof navigator !== "undefined" && navigator.onLine === false,
+          details: data.details,
         });
         const decision = decideHlsErrorAction({ fatal: true, type: data.type, httpStatus }, recoveryState);
         recoveryState = decision.state;

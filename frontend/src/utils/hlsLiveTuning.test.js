@@ -47,3 +47,16 @@ describe("live HLS tuning", () => {
     expect(shouldReloadOnStreamLive({ previousStatus: "interrupted", nextStatus: "live", recovering: true })).toBe(true);
   });
 });
+
+import { NETWORK_STALL_FREEZE_THRESHOLD_MS, PLAYBACK_FREEZE_THRESHOLD_MS as FREEZE_MS, RECOVERY_ACTIONS as ACTIONS, evaluatePlaybackFreeze as freeze } from "./hlsPlaybackRecovery";
+
+describe("network dropout vs frozen decoder", () => {
+  const base = { now: 100_000, startedAt: 0, hasPlayedFirstFrame: true };
+  it("waits much longer when the buffer is empty (hls.js is still retrying)", () => {
+    expect(freeze({ ...base, lastProgressAt: base.now - FREEZE_MS - 1, bufferStarved: true }).action).toBe("none");
+    expect(freeze({ ...base, lastProgressAt: base.now - NETWORK_STALL_FREEZE_THRESHOLD_MS, bufferStarved: true }).action).toBe(ACTIONS.IN_PLACE_LOAD);
+  });
+  it("still recovers a stuck decoder quickly when video is buffered", () => {
+    expect(freeze({ ...base, lastProgressAt: base.now - FREEZE_MS, bufferStarved: false }).action).toBe(ACTIONS.IN_PLACE_LOAD);
+  });
+});

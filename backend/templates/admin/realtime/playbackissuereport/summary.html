@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block extrahead %}{{ block.super }}<meta http-equiv="refresh" content="15">{% endblock %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Overview</a> &rsaquo; <a href="{% url 'admin:realtime_playbackissuereport_changelist' %}">Live class playback reports</a> &rsaquo; Summary</div>
+{% endblock %}
+{% block content %}
+<div class="enterprise-page-header"><div class="enterprise-page-heading">
+  <h1>Live class playback summary</h1>
+  <p class="enterprise-page-description">Refreshes every 15 seconds. {% if last %}Latest report {{ last.created_at|date:"d M H:i:s" }}.{% else %}No reports yet.{% endif %}</p>
+</div></div>
+<form method="get" style="margin:12px 0">
+  <label for="pb-session">Class</label>
+  <select id="pb-session" name="session" onchange="this.form.submit()">
+    {% for s in sessions %}<option value="{{ s.session_ref_id }}"{% if s.session_ref_id == selected %} selected{% endif %}>{{ s.session_title|default:s.session_ref_id }} ({{ s.n }})</option>{% endfor %}
+  </select>
+  <a href="{% url 'admin:realtime_playbackissuereport_export' %}?session_title={% for s in sessions %}{% if s.session_ref_id == selected %}{{ s.session_title|urlencode }}{% endif %}{% endfor %}">Download this class as CSV</a>
+  &middot; <a href="{% url 'admin:realtime_playbackissuereport_changelist' %}?live=1">All reports (live)</a>
+</form>
+<p><strong>{{ total }}</strong> reports from <strong>{{ students_affected }}</strong> students.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+  <table><caption>Errors</caption><thead><tr><th>Error</th><th>Reports</th></tr></thead><tbody>
+  {% for r in by_error %}<tr><td>{{ r.label }}</td><td>{{ r.n }}</td></tr>{% empty %}<tr><td colspan="2">None</td></tr>{% endfor %}</tbody></table>
+  <table><caption>Reason</caption><thead><tr><th>Reason</th><th>Reports</th></tr></thead><tbody>
+  {% for r in by_reason %}<tr><td>{{ r.reason }}</td><td>{{ r.n }}</td></tr>{% endfor %}</tbody></table>
+  <table><caption>Browser</caption><thead><tr><th>Browser</th><th>Reports</th></tr></thead><tbody>
+  {% for r in by_browser %}<tr><td>{{ r.browser }}</td><td>{{ r.n }}</td></tr>{% endfor %}</tbody></table>
+  <table><caption>Device</caption><thead><tr><th>Device</th><th>Reports</th></tr></thead><tbody>
+  {% for r in by_device %}<tr><td>{{ r.device }}</td><td>{{ r.n }}</td></tr>{% endfor %}</tbody></table>
+  <table><caption>Quality at the time</caption><thead><tr><th>Quality</th><th>Reports</th></tr></thead><tbody>
+  {% for r in by_quality %}<tr><td>{{ r.quality|default:"-" }}</td><td>{{ r.n }}</td></tr>{% endfor %}</tbody></table>
+  <table><caption>Most affected students</caption><thead><tr><th>Student</th><th>Reports</th></tr></thead><tbody>
+  {% for r in students %}<tr><td>{{ r.handle }}</td><td>{{ r.n }}</td></tr>{% empty %}<tr><td colspan="2">None</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

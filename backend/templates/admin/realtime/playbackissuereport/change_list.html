@@ -1,0 +1,9 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+{# Live class playback reports: ?live=1 refreshes every 15 s; CSV of the current filters. #}
+{% block extrahead %}{{ block.super }}{% if live %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block object-tools-items %}
+  <li><a href="{% url 'admin:realtime_playbackissuereport_summary' %}">Class summary</a></li>
+  <li><a href="?{% if live %}{{ request.GET.urlencode }}{% else %}live=1{% if request.GET %}&amp;{{ request.GET.urlencode }}{% endif %}{% endif %}">{% if live %}Stop live refresh{% else %}Watch live (refresh every 15 s){% endif %}</a></li>
+  <li><a href="{% url 'admin:realtime_playbackissuereport_export' %}?{{ request.GET.urlencode }}">Download CSV</a></li>
+{% endblock %}

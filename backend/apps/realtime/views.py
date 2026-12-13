@@ -1208,6 +1208,65 @@ class RealtimeSessionJoinView(APIView):
         return api_response(success=True, message="Meeting join payload created.", data=data)
 
 
+def browser_and_device(user_agent):
+    """A short, readable browser and device for admins (no fingerprinting)."""
+    ua = str(user_agent or "")
+    browser = "Other"
+    for marker, name in (
+        ("VivoBrowser", "Vivo Browser"), ("MiuiBrowser", "Xiaomi Browser"), ("HeyTapBrowser", "HeyTap Browser"),
+        ("SamsungBrowser", "Samsung Internet"), ("UCBrowser", "UC Browser"), ("OPR/", "Opera"), ("Edg/", "Edge"),
+        ("FBAN", "Facebook app"), ("FB_IAB", "Facebook app"), ("Instagram", "Instagram app"), ("; wv)", "Android WebView"),
+        ("Firefox/", "Firefox"), ("CriOS", "Chrome (iOS)"), ("Chrome/", "Chrome"), ("Safari/", "Safari"),
+    ):
+        if marker in ua:
+            browser = name
+            break
+    if "iPhone" in ua or "iPad" in ua:
+        device = "iPhone/iPad"
+    elif "Android" in ua:
+        device = "Android"
+    elif "Windows" in ua:
+        device = "Windows"
+    elif "Macintosh" in ua:
+        device = "Mac"
+    elif "Linux" in ua or "X11" in ua:
+        device = "Linux"
+    else:
+        device = "Other"
+    return browser, device
+
+
+def _store_playback_issue_report(*, session, user, payload, request):
+    """Keep the report for the admin's live view and CSV (never fails the request)."""
+    from .models import PlaybackIssueReport
+
+    try:
+        if PlaybackIssueReport.objects.filter(session_ref_id=session.pk, user_id=getattr(user, "pk", None)).count() >= 500:
+            return  # one broken device must not flood the table; the log still has it
+        user_agent = str(request.META.get("HTTP_USER_AGENT", "") or "")[:300]
+        browser, device = browser_and_device(user_agent)
+        quality = str(payload.get("quality", "") or "")
+        if quality and not quality.endswith("p"):
+            quality = f"{quality}p"
+        PlaybackIssueReport.objects.create(
+            session=session,
+            session_ref_id=session.pk,
+            session_title=str(session.title or "")[:255],
+            user=user if getattr(user, "is_authenticated", False) else None,
+            reason=str(payload.get("reason") or "")[:20],
+            hls_error_type=str(payload.get("hls_error_type") or "")[:80],
+            hls_error_details=str(payload.get("hls_error_details") or "")[:80],
+            http_status=payload.get("http_status") or None,
+            retry_attempt=int(payload.get("retry_attempt") or 0),
+            quality=quality[:16],
+            browser=browser,
+            device=device,
+            user_agent=user_agent,
+        )
+    except Exception:  # noqa: BLE001 - diagnostics must never break playback
+        realtime_ops_logger.warning("Playback issue report not stored. session_id=%s", getattr(session, "pk", None), exc_info=True)
+
+
 class RealtimeSessionBroadcastPlaybackIssueView(APIView):
     """Record client playback failures without changing viewer authorization."""
 
@@ -1246,8 +1305,11 @@ class RealtimeSessionBroadcastPlaybackIssueView(APIView):
                 "hls_error_type": payload.get("hls_error_type", ""),
                 "http_status": payload.get("http_status"),
                 "retry_attempt": payload.get("retry_attempt", 0),
+                "hls_error_details": payload.get("hls_error_details", ""),
+                "quality": payload.get("quality", ""),
             },
         )
+        _store_playback_issue_report(session=session, user=request.user, payload=payload, request=request)
         return HttpResponse(status=status.HTTP_204_NO_CONTENT)
 
 

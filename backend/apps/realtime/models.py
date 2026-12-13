@@ -1173,4 +1173,41 @@ class ServerResourceProfile(models.Model):
         return "Server resource profile"
 
 
+class PlaybackIssueReport(models.Model):
+    """A live-class playback problem a student's player reported (kept for admins).
+
+    Written by the player's diagnostics endpoint; admins watch them live during
+    a class and download them as CSV. The student is kept by id only; the
+    admin shows their handle.
+    """
+
+    session = models.ForeignKey(
+        RealtimeSession, on_delete=models.SET_NULL, null=True, blank=True, related_name="playback_issue_reports"
+    )
+    session_ref_id = models.PositiveIntegerField(db_index=True)
+    session_title = models.CharField(max_length=255, blank=True, default="")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    reason = models.CharField(max_length=20)
+    hls_error_type = models.CharField(max_length=80, blank=True, default="")
+    hls_error_details = models.CharField(max_length=80, blank=True, default="")
+    http_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    retry_attempt = models.PositiveSmallIntegerField(default=0)
+    quality = models.CharField(max_length=16, blank=True, default="", help_text="Video quality when it happened, e.g. 480p.")
+    browser = models.CharField(max_length=40, blank=True, default="")
+    device = models.CharField(max_length=40, blank=True, default="")
+    user_agent = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Live class playback report"
+        verbose_name_plural = "Live class playback reports"
+        indexes = [models.Index(fields=["session_ref_id", "created_at"], name="rt_pbreport_session_idx")]
+
+    def __str__(self):
+        return f"{self.session_title or self.session_ref_id}: {self.reason} {self.hls_error_details or self.hls_error_type}"
+
+
 from .recording.models import ClassRecording  # noqa: E402,F401

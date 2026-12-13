@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import useOwncastChatLaunch from "../../hooks/useOwncastChatLaunch";
 import useOwncastStreamLaunch from "../../hooks/useOwncastStreamLaunch";
 import SecureHlsBroadcastPlayer from "./SecureHlsBroadcastPlayer";
+import { WEAK_BROWSER_TIP, isWeakVideoBrowser } from "./browserAdvice";
 
 function EmptyPanel({ className = "", message }) {
   return (
@@ -205,12 +206,18 @@ export default function BroadcastViewerTheater({
   }, [isStreamUnavailable]);
 
   const hasMeta = showHeaderMeta || Boolean(resolvedStatusMessage) || Boolean(actions);
+  const weakBrowser = typeof navigator !== "undefined" && isWeakVideoBrowser(navigator.userAgent);
 
   const content = (
     <div
       className={`bvt${showChat ? " bvt--with-chat" : ""}${withContainer ? "" : ` ${className}`}`.trimEnd()}
       data-state={theaterState}
     >
+      {weakBrowser ? (
+        <p role="note" className="bvt__tip" style={{ margin: "0 0 8px", fontSize: "0.8125rem", color: "#C6C6C6" }}>
+          {WEAK_BROWSER_TIP}
+        </p>
+      ) : null}
       <div className="bvt__video">
         <div className="bvt__frame">
           {streamUrl && canRenderLiveFrames ? (

@@ -54,6 +54,7 @@ MODEL_JOBS = {
     # Live classes
     "courses.liveclass": ("live", "Live classes"),
     "realtime.realtimesession": ("live", "Realtime sessions"),
+    "realtime.playbackissuereport": ("live", "Live class playback reports"),
     "realtime.owncastchatidentity": ("live", "Live chat moderation"),
     "realtime.realtimeconfiguration": ("live", "Live configuration"),
     "realtime.serverresourceprofile": ("live", "Server profile"),

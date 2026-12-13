@@ -10,6 +10,9 @@ export const RETRY_MAX_MS = 12_000;
 export const MAX_IN_PLACE_NETWORK_ATTEMPTS = 3;
 // Phase 2: a frozen picture is reloaded in place after 13 s (was 30 s).
 export const PLAYBACK_FREEZE_THRESHOLD_MS = 13_000;
+// The buffer is empty and the player is waiting for data (a network dropout):
+// hls.js keeps retrying by itself, so only a much longer wait escalates.
+export const NETWORK_STALL_FREEZE_THRESHOLD_MS = 30_000;
 export const PLAYBACK_STARTUP_GRACE_MS = 45_000;
 export const LIVE_RESUME_JITTER_MS = 5_000;
 // Probing for a broadcast that went offline mid-class (encoder blip).
@@ -184,6 +187,7 @@ export function evaluatePlaybackFreeze({
   visible = true,
   online = true,
   consecutiveFreezes = 0,
+  bufferStarved = false,
 } = {}) {
   if (awaitingStream) return { action: "resetClock" };
   if (ended && expectLive) return { action: RECOVERY_ACTIONS.AWAIT_STREAM };
@@ -200,7 +204,8 @@ export function evaluatePlaybackFreeze({
     return now - startedAt >= PLAYBACK_STARTUP_GRACE_MS ? escalate() : { action: "none" };
   }
 
-  return now - lastProgressAt >= PLAYBACK_FREEZE_THRESHOLD_MS ? escalate() : { action: "none" };
+  const threshold = bufferStarved ? NETWORK_STALL_FREEZE_THRESHOLD_MS : PLAYBACK_FREEZE_THRESHOLD_MS;
+  return now - lastProgressAt >= threshold ? escalate() : { action: "none" };
 }
 
 export function isAutoplayBlockedError(error) {

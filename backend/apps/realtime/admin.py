@@ -12,6 +12,7 @@ from django.conf import settings
 
 from .models import (
     OwncastChatIdentity,
+    PlaybackIssueReport,
     RealtimeConfiguration,
     RealtimeSession,
     RealtimeSessionRecording,
@@ -996,3 +997,124 @@ class ServerResourceProfileAdmin(admin.ModelAdmin):
                     f"{label} profile saved, but the host agent is offline. It will apply when the agent reconnects.",
                 )
         return HttpResponseRedirect(reverse("admin:index"))
+
+
+@admin.register(PlaybackIssueReport)
+class PlaybackIssueReportAdmin(admin.ModelAdmin):
+    """Live class playback reports: watch them live during a class, download CSV."""
+
+    change_list_template = "admin/realtime/playbackissuereport/change_list.html"
+    list_display = ("created_at", "session_title", "student", "reason", "error", "quality", "browser", "device")
+    list_filter = ("reason", "hls_error_type", "hls_error_details", "quality", "browser", "device", "session_title")
+    search_fields = ("session_title", "user__email", "hls_error_details", "browser")
+    date_hierarchy = "created_at"
+    list_per_page = 100
+    readonly_fields = [f.name for f in PlaybackIssueReport._meta.fields]
+    actions = ["download_csv"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        # "?live=1" is a display switch (auto-refresh), not a filter Django knows.
+        live = request.GET.get("live") == "1"
+        if "live" in request.GET:
+            request.GET = request.GET.copy()
+            request.GET.pop("live")
+            request.META["QUERY_STRING"] = request.GET.urlencode()
+        return super().changelist_view(request, {**(extra_context or {}), "live": live})
+
+    @admin.display(description="Student")
+    def student(self, obj):
+        from apps.profiles.handles import public_handle
+
+        return public_handle(obj.user_id) if obj.user_id else "-"
+
+    @admin.display(description="Error")
+    def error(self, obj):
+        return obj.hls_error_details or obj.hls_error_type or "-"
+
+    def get_urls(self):
+        return [
+            path("export.csv", self.admin_site.admin_view(self.export_view), name="realtime_playbackissuereport_export"),
+            path("summary/", self.admin_site.admin_view(self.summary_view), name="realtime_playbackissuereport_summary"),
+        ] + super().get_urls()
+
+    def _csv_response(self, queryset, filename):
+        import csv
+        from django.http import HttpResponse
+        from apps.profiles.handles import public_handles
+
+        rows = list(queryset.order_by("created_at")[:50000])
+        handles = public_handles({r.user_id for r in rows if r.user_id})
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        writer = csv.writer(response)
+        writer.writerow(["time_ist", "class", "session_id", "student", "reason", "error_type", "error_details",
+                         "http_status", "retry_attempt", "quality", "browser", "device", "user_agent"])
+        for r in rows:
+            writer.writerow([timezone.localtime(r.created_at).strftime("%Y-%m-%d %H:%M:%S"), r.session_title, r.session_ref_id,
+                             handles.get(r.user_id, "") if r.user_id else "", r.reason, r.hls_error_type, r.hls_error_details,
+                             r.http_status or "", r.retry_attempt, r.quality, r.browser, r.device, r.user_agent])
+        return response
+
+    @admin.action(description="Download selected as CSV")
+    def download_csv(self, request, queryset):
+        return self._csv_response(queryset, "playback-reports-selected.csv")
+
+    def export_view(self, request):
+        """CSV of exactly what the list shows (same filters and search)."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        changelist = self.get_changelist_instance(request)
+        stamp = timezone.localtime().strftime("%Y%m%d-%H%M")
+        return self._csv_response(changelist.get_queryset(request), f"playback-reports-{stamp}.csv")
+
+    def summary_view(self, request):
+        """Per class: totals, top errors, browsers and most affected students (auto-refresh)."""
+        from django.db.models import Count
+        from django.template.response import TemplateResponse
+        from apps.profiles.handles import public_handles
+
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        sessions = list(
+            PlaybackIssueReport.objects.values("session_ref_id", "session_title")
+            .annotate(n=Count("id")).order_by("-session_ref_id")[:30]
+        )
+        try:
+            selected = int(request.GET.get("session") or (sessions[0]["session_ref_id"] if sessions else 0))
+        except (TypeError, ValueError):
+            selected = 0
+        qs = PlaybackIssueReport.objects.filter(session_ref_id=selected)
+
+        def top(field, limit=8):
+            return list(qs.values(field).annotate(n=Count("id")).order_by("-n")[:limit])
+
+        students = list(qs.exclude(user=None).values("user_id").annotate(n=Count("id")).order_by("-n")[:10])
+        handles = public_handles({s["user_id"] for s in students})
+        for row in students:
+            row["handle"] = handles.get(row["user_id"], str(row["user_id"]))
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": "Live class playback summary",
+            "sessions": sessions,
+            "selected": selected,
+            "total": qs.count(),
+            "students_affected": qs.exclude(user=None).values("user_id").distinct().count(),
+            "by_error": [
+                {"label": row.get("hls_error_details") or row.get("hls_error_type") or "-", "n": row["n"]}
+                for row in (top("hls_error_details") if qs.exclude(hls_error_details="").exists() else top("hls_error_type"))
+            ],
+            "by_reason": top("reason"),
+            "by_quality": top("quality"),
+            "by_browser": top("browser"),
+            "by_device": top("device"),
+            "students": students,
+            "last": qs.order_by("-created_at").first(),
+        }
+        return TemplateResponse(request, "admin/realtime/playbackissuereport/summary.html", context)

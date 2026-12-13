@@ -441,8 +441,10 @@ class RealtimeBroadcastPlaybackIssueSerializer(serializers.Serializer):
         choices=(REASON_NETWORK, REASON_AUTHORIZATION, REASON_UPSTREAM, REASON_MEDIA, REASON_UNKNOWN)
     )
     hls_error_type = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    hls_error_details = serializers.RegexField(r"^[A-Za-z0-9_.;=:-]{0,80}$", required=False, allow_blank=True)
     http_status = serializers.IntegerField(required=False, min_value=0, max_value=599)
     retry_attempt = serializers.IntegerField(required=False, min_value=0, max_value=100)
+    quality = serializers.RegexField(r"^[0-9]{0,5}p?$", required=False, allow_blank=True)
 
 
 class RealtimeConnectionEventSerializer(serializers.Serializer):
